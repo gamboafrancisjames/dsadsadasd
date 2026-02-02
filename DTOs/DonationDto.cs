@@ -1,8 +1,8 @@
 ﻿namespace ApungLourdesWebApi.DTOs
 {
-    // ----------------------------
-    // What ADMIN & DASHBOARD see
-    // ----------------------------
+    // ============================
+    // RESPONSE DTO (Admin/Dashboard sees)
+    // ============================
     public class DonationDto
     {
         public int DonationId { get; set; }
@@ -10,36 +10,50 @@
 
         public decimal Amount { get; set; }
 
+        // Offering / Kapaldanan / KAPASALAMATAN / Other
         public string DonationType { get; set; } = null!;
 
-        // ✅ ADDED (matches DB)
+        // Only when DonationType == "Other"
         public string? CustomDonationType { get; set; }
 
         public string? ReferenceNo { get; set; }
         public string? Remarks { get; set; }
+
+        public DateTime? DonationDate { get; set; }
 
         public DateTime CreatedAt { get; set; }
     }
 
-    // ----------------------------
-    // What USER submits (Online Giving)
-    // ----------------------------
+    // ============================
+    // CREATE DTO (User submits)
+    // ============================
     public class CreateDonationDto
     {
-        // REQUIRED
         public decimal Amount { get; set; }
 
-        // REQUIRED: matches DB column DonationType
-        // e.g. "Offering", "Tithe", "Other"
+        // Offering / Kapaldanan / KAPASALAMATAN / Other
         public string DonationType { get; set; } = null!;
 
-        // OPTIONAL: only used when DonationType == "Other"
         public string? CustomDonationType { get; set; }
 
-        // OPTIONAL
         public string? ReferenceNo { get; set; }
-
-        // OPTIONAL: maps to Remarks column
         public string? Remarks { get; set; }
+
+        public DateTime? DonationDate { get; set; }
+    }
+
+    // ============================
+    // UPDATE DTO (Admin PUT)
+    // ============================
+    public class UpdateDonationDto
+    {
+        public decimal Amount { get; set; }
+
+        public string? Remarks { get; set; }
+
+        // Optional edits
+        public string? DonationType { get; set; }
+        public string? CustomDonationType { get; set; }
+        public DateTime? DonationDate { get; set; }
     }
 }

@@ -9,6 +9,9 @@ namespace ApungLourdesWebApi.Services.Interfaces
 
         Task<DonationDto> AddAsync(int userId, CreateDonationDto dto);
 
+        // ✅ NEW: update
+        Task<DonationDto?> UpdateAsync(int id, UpdateDonationDto dto, int? modifiedBy);
+
         Task DeleteAsync(int id);
     }
 }

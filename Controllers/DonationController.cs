@@ -20,7 +20,6 @@ namespace ApungLourdesWebApi.Controllers
 
         private bool IsAdminOrSuperAdmin()
         {
-            // supports standard + custom
             var role =
                 User.FindFirstValue(ClaimTypes.Role) ??
                 User.FindFirstValue("role") ??
@@ -44,7 +43,6 @@ namespace ApungLourdesWebApi.Controllers
             return int.TryParse(raw, out userId);
         }
 
-        // ✅ Admin/SuperAdmin can view all donations
         [HttpGet]
         public async Task<ActionResult<IEnumerable<DonationDto>>> GetAll()
         {
@@ -55,7 +53,6 @@ namespace ApungLourdesWebApi.Controllers
             return Ok(items);
         }
 
-        // ✅ Admin/SuperAdmin can view any donation by id
         [HttpGet("{id:int}")]
         public async Task<ActionResult<DonationDto>> GetById(int id)
         {
@@ -66,7 +63,6 @@ namespace ApungLourdesWebApi.Controllers
             return item == null ? NotFound() : Ok(item);
         }
 
-        // ✅ User submits donation
         [HttpPost]
         public async Task<ActionResult<DonationDto>> Create([FromBody] CreateDonationDto dto)
         {
@@ -83,7 +79,23 @@ namespace ApungLourdesWebApi.Controllers
             return CreatedAtAction(nameof(GetById), new { id = created.DonationId }, created);
         }
 
-        // ✅ Admin/SuperAdmin only delete
+        // ✅ NEW: PUT for edit button
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult<DonationDto>> Update(int id, [FromBody] UpdateDonationDto dto)
+        {
+            if (!IsAdminOrSuperAdmin())
+                return Forbid();
+
+            if (dto == null)
+                return BadRequest("Invalid payload.");
+
+            int? modifiedBy = null;
+            if (TryGetUserId(out var uid)) modifiedBy = uid;
+
+            var updated = await _service.UpdateAsync(id, dto, modifiedBy);
+            return updated == null ? NotFound() : Ok(updated);
+        }
+
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {

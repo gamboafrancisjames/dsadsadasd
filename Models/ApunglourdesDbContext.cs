@@ -209,56 +209,48 @@ public partial class ApunglourdesDbContext : DbContext
                 .HasConstraintName("transactions_ibfk_1");
         });
 
-        modelBuilder.Entity<User>(entity =>
+        modelBuilder.Entity<Donation>(entity =>
         {
-            entity.HasKey(e => e.UserId).HasName("PRIMARY");
+            entity.HasKey(e => e.DonationId).HasName("PRIMARY");
 
-            entity.ToTable("users");
+            entity.ToTable("donations");
 
-            entity.HasIndex(e => e.Email, "Email").IsUnique();
+            entity.HasIndex(e => e.UserId, "UserId");
 
-            entity.HasIndex(e => e.RoleId, "RoleId");
-
+            entity.Property(e => e.DonationId).HasColumnType("int(11)");
             entity.Property(e => e.UserId).HasColumnType("int(11)");
+
+            entity.Property(e => e.Amount).HasPrecision(10, 2);
+
+            entity.Property(e => e.DonationType).HasMaxLength(100);
+
+            // ✅ map CustomDonationType column
+            entity.Property(e => e.CustomDonationType).HasMaxLength(100);
+
+            entity.Property(e => e.ReferenceNo).HasMaxLength(100);
+            entity.Property(e => e.Remarks).HasColumnType("text");
+
+            // ✅ NEW: DonationDate column (DATE)
+            entity.Property(e => e.DonationDate)
+                  .HasColumnType("date")
+                  .HasColumnName("DonationDate");
+
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("current_timestamp()")
                 .HasColumnType("timestamp");
-            entity.Property(e => e.CreatedBy).HasColumnType("int(11)");
-            entity.Property(e => e.Email).HasMaxLength(150);
-            entity.Property(e => e.FullName).HasMaxLength(150);
+
             entity.Property(e => e.ModifiedAt)
                 .ValueGeneratedOnAddOrUpdate()
                 .HasColumnType("timestamp");
+
+            entity.Property(e => e.CreatedBy).HasColumnType("int(11)");
             entity.Property(e => e.ModifiedBy).HasColumnType("int(11)");
-            entity.Property(e => e.PasswordHash).HasMaxLength(255);
-            entity.Property(e => e.RoleId).HasColumnType("int(11)");
 
-            // ✅ THESE EXIST IN YOUR DB TABLE (make EF map them)
-            entity.Property(e => e.IsApproved)
-                .HasColumnName("IsApproved")
-                .HasColumnType("tinyint(1)")
-                .HasDefaultValue(false);
-
-            entity.Property(e => e.Status)
-                .HasColumnName("Status")
-                .HasMaxLength(20)
-                .HasDefaultValueSql("'Pending'");
-
-            entity.Property(e => e.CompleteAddress)
-                .HasColumnName("CompleteAddress")
-                .HasMaxLength(255)
-                .HasDefaultValue("");
-
-            entity.Property(e => e.PhoneNumber)
-                .HasColumnName("PhoneNumber")
-                .HasMaxLength(50)
-                .HasDefaultValue("");
-
-            entity.HasOne(d => d.Role).WithMany(p => p.Users)
-                .HasForeignKey(d => d.RoleId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("users_ibfk_1");
+            entity.HasOne(d => d.User).WithMany(p => p.Donations)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("donations_ibfk_1");
         });
+
 
         OnModelCreatingPartial(modelBuilder);
     }
