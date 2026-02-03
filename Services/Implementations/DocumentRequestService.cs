@@ -13,6 +13,17 @@ namespace ApungLourdesWebApi.Services.Implementations
         private readonly IRepository<Documentrequest> _repo;
         private readonly IMapper _mapper;
 
+        // ✅ Allowed MySQL ENUM values (must match DB exactly)
+        private static readonly HashSet<string> AllowedStatuses =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "Pending",
+                "ReadyForPickup",
+                "Claimed",
+                "Rejected",
+                "Deleted"
+            };
+
         public DocumentRequestService(
             ApunglourdesDbContext db,
             IRepository<Documentrequest> repo,
@@ -23,21 +34,21 @@ namespace ApungLourdesWebApi.Services.Implementations
             _mapper = mapper;
         }
 
-        // ✅ FIX: Use EF query directly (avoids generic repo mapping pitfalls)
+        // Exclude Deleted
         public async Task<IEnumerable<DocumentRequestDto>> GetAllAsync()
         {
             var list = await _db.Documentrequests
+                .Where(x => x.Status == null || x.Status != "Deleted")
                 .OrderByDescending(x => x.Id)
                 .ToListAsync();
 
-            // ✅ map after materializing
             return _mapper.Map<IEnumerable<DocumentRequestDto>>(list);
         }
 
         public async Task<IEnumerable<DocumentRequestDto>> GetByUserIdAsync(int userId)
         {
             var list = await _db.Documentrequests
-                .Where(x => x.UserId == userId)
+                .Where(x => x.UserId == userId && (x.Status == null || x.Status != "Deleted"))
                 .OrderByDescending(x => x.Id)
                 .ToListAsync();
 
@@ -74,27 +85,84 @@ namespace ApungLourdesWebApi.Services.Implementations
             return _mapper.Map<DocumentRequestDto>(entity);
         }
 
+        // ✅ HARDENED: normalize + validate so DB ENUM never crashes
         public async Task<DocumentRequestDto?> UpdateStatusAsync(int id, string status)
         {
             var entity = await _db.Documentrequests.FirstOrDefaultAsync(x => x.Id == id);
             if (entity == null) return null;
 
-            entity.Status = (status ?? "").Trim();
+            // cannot change Deleted back
+            if (string.Equals(entity.Status, "Deleted", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            var normalized = NormalizeStatus(status);
+
+            // invalid / null / empty -> reject (prevents 500)
+            if (string.IsNullOrWhiteSpace(normalized))
+                return null;
+
+            if (!AllowedStatuses.Contains(normalized))
+                return null;
+
+            // ✅ assign exact casing used in DB enum list
+            entity.Status = FixEnumCasing(normalized);
             entity.ModifiedAt = DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
             return _mapper.Map<DocumentRequestDto>(entity);
         }
 
+        // Soft delete (Status=Deleted)
         public async Task DeleteAsync(int id)
         {
             var entity = await _db.Documentrequests.FirstOrDefaultAsync(x => x.Id == id);
             if (entity == null) return;
 
+            // already deleted -> do nothing (avoid errors)
+            if (string.Equals(entity.Status, "Deleted", StringComparison.OrdinalIgnoreCase))
+                return;
+
             entity.Status = "Deleted";
             entity.ModifiedAt = DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
+        }
+
+        private static string NormalizeStatus(string? raw)
+        {
+            var s = (raw ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(s))
+                return "";
+
+            // allow variations
+            var low = s.ToLowerInvariant();
+
+            if (low == "ready" || low == "ready_for_pickup" || low == "readyforpickup")
+                return "ReadyForPickup";
+
+            if (low == "pending") return "Pending";
+            if (low == "claimed") return "Claimed";
+            if (low == "rejected") return "Rejected";
+            if (low == "deleted") return "Deleted";
+
+            // if someone sends "Ready For Pickup"
+            if (low.Replace(" ", "") == "readyforpickup")
+                return "ReadyForPickup";
+
+            // fallback: keep original, but will still be validated
+            return s;
+        }
+
+        private static string FixEnumCasing(string s)
+        {
+            // DB enum list uses these exact spellings
+            if (s.Equals("pending", StringComparison.OrdinalIgnoreCase)) return "Pending";
+            if (s.Equals("readyforpickup", StringComparison.OrdinalIgnoreCase)) return "ReadyForPickup";
+            if (s.Equals("claimed", StringComparison.OrdinalIgnoreCase)) return "Claimed";
+            if (s.Equals("rejected", StringComparison.OrdinalIgnoreCase)) return "Rejected";
+            if (s.Equals("deleted", StringComparison.OrdinalIgnoreCase)) return "Deleted";
+            return s;
         }
     }
 }

@@ -11,7 +11,6 @@ namespace ApungLourdesWebApi.Services.Interfaces
         Task<DocumentRequestDto> AddAsync(DocumentRequestDto dto);
         Task<DocumentRequestDto?> UpdateAsync(int id, DocumentRequestDto dto);
 
-        // ✅ REQUIRED for /status endpoint
         Task<DocumentRequestDto?> UpdateStatusAsync(int id, string status);
 
         Task DeleteAsync(int id);

@@ -3,12 +3,13 @@ using ApungLourdesWebApi.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace ApungLourdesWebApi.Controllers
 {
     [Authorize]
-    [Route("api/[controller]")]
     [ApiController]
+    [Route("api/[controller]")]
     public class DocumentRequestController : ControllerBase
     {
         private readonly IDocumentRequestService _service;
@@ -18,142 +19,117 @@ namespace ApungLourdesWebApi.Controllers
             _service = service;
         }
 
-        // ✅ more robust: supports multiple claim keys
-        private bool TryGetUserId(out int userId)
+        private int? GetUserIdFromToken()
         {
-            userId = 0;
+            var userIdClaim =
+                User.FindFirst(ClaimTypes.NameIdentifier)?.Value ??
+                User.FindFirst("sub")?.Value;
 
-            var raw =
-                User.FindFirstValue(ClaimTypes.NameIdentifier) ??
-                User.FindFirstValue("nameid") ??
-                User.FindFirstValue("sub") ??
-                User.FindFirstValue("id") ??
-                User.FindFirstValue("userid") ??
-                User.FindFirstValue("UserId");
-
-            return int.TryParse(raw, out userId);
+            return int.TryParse(userIdClaim, out int userId) ? userId : null;
         }
 
-        private bool IsAdminOrSuperAdmin()
+        private bool IsAdmin()
         {
+            // Works with either Role claim or "role" claim
             var role =
-                User.FindFirstValue(ClaimTypes.Role) ??
-                User.FindFirstValue("role") ??
-                User.FindFirstValue("http://schemas.microsoft.com/ws/2008/06/identity/claims/role") ??
+                User.FindFirst(ClaimTypes.Role)?.Value ??
+                User.FindFirst("role")?.Value ??
                 "";
 
             return role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
                 || role.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
         }
 
-        // ✅ Admin/SuperAdmin: view all
+        // GET: api/DocumentRequest
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<DocumentRequestDto>>> GetAll()
+        public async Task<IActionResult> GetAll()
         {
-            if (!IsAdminOrSuperAdmin())
-                return Forbid("Admins only.");
-
+            if (!IsAdmin()) return Forbid();
             return Ok(await _service.GetAllAsync());
         }
 
-        // ✅ User: view own
+        // GET: api/DocumentRequest/my
         [HttpGet("my")]
-        public async Task<ActionResult<IEnumerable<DocumentRequestDto>>> GetMy()
+        public async Task<IActionResult> GetMy()
         {
-            if (!TryGetUserId(out var userId))
-                return Unauthorized(new { message = "Invalid user id in token." });
+            var userId = GetUserIdFromToken();
+            if (userId == null) return Unauthorized("Invalid user token.");
 
-            var list = await _service.GetByUserIdAsync(userId);
-            return Ok(list);
+            return Ok(await _service.GetByUserIdAsync(userId.Value));
         }
 
+        // GET: api/DocumentRequest/{id}
         [HttpGet("{id:int}")]
-        public async Task<ActionResult<DocumentRequestDto>> GetById(int id)
+        public async Task<IActionResult> GetById(int id)
         {
-            var item = await _service.GetByIdAsync(id);
-            return item == null ? NotFound() : Ok(item);
+            var dto = await _service.GetByIdAsync(id);
+            return dto == null ? NotFound() : Ok(dto);
         }
 
-        // ✅ Create (any logged-in user)
+        // POST: api/DocumentRequest
         [HttpPost]
-        public async Task<ActionResult<DocumentRequestDto>> Create([FromBody] DocumentRequestDto dto)
+        public async Task<IActionResult> Create([FromBody] DocumentRequestDto dto)
         {
-            // ApiController will auto 400 on invalid modelstate,
-            // but we want clearer message.
-            if (!ModelState.IsValid)
-                return BadRequest(new { message = "Invalid payload.", errors = ModelState });
+            var userId = GetUserIdFromToken();
+            if (userId == null) return Unauthorized("Invalid user token.");
 
-            if (!TryGetUserId(out var userId))
-                return Unauthorized(new { message = "Invalid user id in token." });
+            // Don’t break existing wires: only set userId if not provided
+            if (dto.UserId == null || dto.UserId == 0)
+                dto.UserId = userId.Value;
 
-            // ✅ attach ownership
-            dto.UserId = userId;
-
-            // ✅ set safe defaults so DB-required fields won't be null
-            dto.DocumentType = (dto.DocumentType ?? "").Trim();
-            dto.EmailAddress = (dto.EmailAddress ?? "").Trim();
-            dto.ContactPhone = (dto.ContactPhone ?? "").Trim();
-            dto.CreatedBy = string.IsNullOrWhiteSpace(dto.CreatedBy) ? "user" : dto.CreatedBy.Trim();
-            dto.ModifiedBy = string.IsNullOrWhiteSpace(dto.ModifiedBy) ? null : dto.ModifiedBy.Trim();
-
-            if (string.IsNullOrWhiteSpace(dto.DocumentType))
-                return BadRequest(new { message = "DocumentType is required." });
-
-            if (string.IsNullOrWhiteSpace(dto.EmailAddress))
-                return BadRequest(new { message = "EmailAddress is required." });
-
-            // ✅ default status
-            if (string.IsNullOrWhiteSpace(dto.Status))
-                dto.Status = "Pending";
-
-            // ✅ timestamps (service will also set, but safe here)
-            if (dto.CreatedAt == default)
-                dto.CreatedAt = DateTime.UtcNow;
-            dto.ModifiedAt = DateTime.UtcNow;
-
-            var item = await _service.AddAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = item.Id }, item);
+            var created = await _service.AddAsync(dto);
+            return Ok(created);
         }
 
+        // PUT: api/DocumentRequest/{id}
         [HttpPut("{id:int}")]
-        public async Task<ActionResult<DocumentRequestDto>> Update(int id, [FromBody] DocumentRequestDto dto)
+        public async Task<IActionResult> Update(int id, [FromBody] DocumentRequestDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(new { message = "Invalid payload.", errors = ModelState });
-
             var updated = await _service.UpdateAsync(id, dto);
             return updated == null ? NotFound() : Ok(updated);
         }
 
-        // ✅ SOFT DELETE (Admin/SuperAdmin)
+        // ✅ PUT: api/DocumentRequest/{id}/status
+        // Accepts either:
+        //   "Claimed"
+        // OR
+        //   { "status": "Claimed" }
+        [HttpPut("{id:int}/status")]
+        public async Task<IActionResult> UpdateStatus(int id, [FromBody] JsonElement body)
+        {
+            if (!IsAdmin()) return Forbid();
+
+            string? status = null;
+
+            // Body could be a string: "Claimed"
+            if (body.ValueKind == JsonValueKind.String)
+            {
+                status = body.GetString();
+            }
+            // Or an object: { status: "Claimed" }
+            else if (body.ValueKind == JsonValueKind.Object)
+            {
+                if (body.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String)
+                    status = s.GetString();
+            }
+
+            var updated = await _service.UpdateStatusAsync(id, status ?? "");
+
+            if (updated == null)
+                return BadRequest(new { message = "Invalid status, record not found, or record already Deleted." });
+
+            return Ok(updated);
+        }
+
+        // DELETE: api/DocumentRequest/{id}
+        // Soft delete (Status = Deleted)
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
-            if (!IsAdminOrSuperAdmin())
-                return Forbid("Admins only.");
+            if (!IsAdmin()) return Forbid();
 
             await _service.DeleteAsync(id);
             return NoContent();
-        }
-
-        public class UpdateStatusRequest
-        {
-            public string Status { get; set; } = "";
-        }
-
-        [HttpPut("{id:int}/status")]
-        public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateStatusRequest body)
-        {
-            if (!IsAdminOrSuperAdmin())
-                return Forbid("Admins only.");
-
-            if (body == null || string.IsNullOrWhiteSpace(body.Status))
-                return BadRequest(new { message = "Status is required." });
-
-            var updated = await _service.UpdateStatusAsync(id, body.Status.Trim());
-            if (updated == null) return NotFound();
-
-            return Ok(updated);
         }
     }
 }

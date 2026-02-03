@@ -37,6 +37,10 @@ public partial class Documentrequest
 
     public string? RelationRequestor { get; set; }
 
+    // ✅ NEW payment fields (must match DB columns)
+    public string? PaymentMethod { get; set; } = "Cash"; // Cash | GCash
+    public string? GcashReferenceNumber { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime? ModifiedAt { get; set; }
@@ -47,8 +51,5 @@ public partial class Documentrequest
 
     public string Status { get; set; } = "Pending";
 
-    public int? UserId { get; set; }   // ✅ allow existing rows
-
-
-
+    public int? UserId { get; set; } // ✅ allow existing rows
 }

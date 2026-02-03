@@ -6,10 +6,6 @@
 
         public int? UserId { get; set; }
 
-
-
-
-
         public string DocumentType { get; set; } = null!;
 
         public string? FirstName { get; set; }
@@ -40,6 +36,10 @@
 
         public string? RelationRequestor { get; set; }
 
+        // ✅ NEW payment fields (must match DB columns)
+        public string? PaymentMethod { get; set; } = "Cash"; // Cash | GCash
+        public string? GcashReferenceNumber { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         public DateTime? ModifiedAt { get; set; }
@@ -49,7 +49,5 @@
         public string? ModifiedBy { get; set; }
 
         public string Status { get; set; } = "Pending";
-
-
     }
 }
