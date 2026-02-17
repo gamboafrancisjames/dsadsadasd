@@ -41,7 +41,6 @@ namespace ApungLourdesWebApi.Services.Implementations
 
             var type = dto.DonationType.Trim();
 
-            // ✅ If DonationType == Other, require CustomDonationType
             if (type.Equals("Other", StringComparison.OrdinalIgnoreCase) &&
                 string.IsNullOrWhiteSpace(dto.CustomDonationType))
             {
@@ -52,11 +51,9 @@ namespace ApungLourdesWebApi.Services.Implementations
                 ? $"AUTO-{Guid.NewGuid():N}".ToUpper()
                 : dto.ReferenceNo!.Trim();
 
-            // ✅ DonationDate: important for correct month/week display
             DateTime? donationDate = null;
             if (dto.DonationDate.HasValue)
             {
-                // treat as "date only" (00:00)
                 donationDate = dto.DonationDate.Value.Date;
             }
 
@@ -64,12 +61,12 @@ namespace ApungLourdesWebApi.Services.Implementations
             {
                 UserId = userId,
                 Amount = dto.Amount,
-                DonationType = type, // ✅ keep fixed values
+                DonationType = type,
                 CustomDonationType = string.IsNullOrWhiteSpace(dto.CustomDonationType) ? null : dto.CustomDonationType.Trim(),
                 ReferenceNo = safeRefNo,
                 Remarks = string.IsNullOrWhiteSpace(dto.Remarks) ? null : dto.Remarks.Trim(),
 
-                DonationDate = donationDate,         // ✅ SAVED
+                DonationDate = donationDate,
                 CreatedAt = DateTime.UtcNow,
                 ModifiedAt = null,
                 CreatedBy = userId,
@@ -79,11 +76,18 @@ namespace ApungLourdesWebApi.Services.Implementations
             _db.Donations.Add(donation);
             await _db.SaveChangesAsync();
 
-            // Transaction insert (unchanged behavior)
+            // ✅ FIX: derive payment method
+            var pm = (dto.PaymentMethod ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(pm))
+            {
+                var remarks = (dto.Remarks ?? "");
+                pm = remarks.IndexOf("| Cash |", StringComparison.OrdinalIgnoreCase) >= 0 ? "Cash" : "GCash";
+            }
+
             var tx = new Transaction
             {
                 DonationId = donation.DonationId,
-                PaymentMethod = "GCash",
+                PaymentMethod = pm,
                 ReferenceNo = safeRefNo,
                 Status = "Pending",
                 CreatedAt = DateTime.UtcNow
@@ -102,11 +106,9 @@ namespace ApungLourdesWebApi.Services.Implementations
 
             if (dto.Amount <= 0) throw new ArgumentException("Amount must be greater than zero.");
 
-            // amount + remarks always safe
             donation.Amount = dto.Amount;
             donation.Remarks = string.IsNullOrWhiteSpace(dto.Remarks) ? donation.Remarks : dto.Remarks.Trim();
 
-            // optional type updates (safe)
             if (!string.IsNullOrWhiteSpace(dto.DonationType))
             {
                 var type = dto.DonationType.Trim();
@@ -121,12 +123,10 @@ namespace ApungLourdesWebApi.Services.Implementations
                 }
                 else
                 {
-                    // if not Other, clear custom type
                     donation.CustomDonationType = null;
                 }
             }
 
-            // optional date update
             if (dto.DonationDate.HasValue)
                 donation.DonationDate = dto.DonationDate.Value.Date;
 

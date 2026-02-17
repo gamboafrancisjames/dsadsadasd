@@ -14,10 +14,7 @@ namespace ApungLourdesWebApi.Controllers
         private readonly IAuthService _authService;
         private readonly IRepository<User> _userRepo;
 
-        public AuthController(
-            IAuthService authService,
-            IRepository<User> userRepo
-        )
+        public AuthController(IAuthService authService, IRepository<User> userRepo)
         {
             _authService = authService;
             _userRepo = userRepo;
@@ -36,12 +33,10 @@ namespace ApungLourdesWebApi.Controllers
             }
             catch (InvalidOperationException ex)
             {
-                // Declined
                 return StatusCode(403, new { message = ex.Message });
             }
             catch (UnauthorizedAccessException ex)
             {
-                // Pending or wrong credentials
                 return Unauthorized(new { message = ex.Message });
             }
         }
@@ -59,27 +54,33 @@ namespace ApungLourdesWebApi.Controllers
                 return BadRequest(new { message = "All fields are required." });
             }
 
-            var existingUser = await _userRepo.GetAsync(u => u.Email == dto.Email);
+            // ✅ normalize email (matches your AuthService behavior)
+            var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+
+            var existingUser = await _userRepo.GetAsync(u => u.Email == normalizedEmail);
             if (existingUser != null)
             {
                 return Conflict(new { message = "Email already exists." });
             }
 
-            // SECURITY RULE:
-            // Even if user selects Admin, it is STILL pending approval
+            // ✅ allow only 1 or 2; default to 2
             if (dto.RoleId != 1 && dto.RoleId != 2)
                 dto.RoleId = 2;
 
             var user = new User
             {
                 FullName = dto.FullName.Trim(),
-                Email = dto.Email.Trim().ToLowerInvariant(),
+                Email = normalizedEmail,
 
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
 
-                RoleId = dto.RoleId,     // User or Admin
-                IsApproved = false,      // ALWAYS false
+                RoleId = dto.RoleId,
+                IsApproved = false,
                 Status = "Pending",
+
+                // ✅ SAVE what they input in Create Account
+                CompleteAddress = (dto.CompleteAddress ?? "").Trim(),
+                PhoneNumber = (dto.PhoneNumber ?? "").Trim(),
 
                 CreatedAt = DateTime.UtcNow
             };
@@ -91,6 +92,5 @@ namespace ApungLourdesWebApi.Controllers
                 message = "Account created successfully. Please wait for admin approval."
             });
         }
-
     }
 }

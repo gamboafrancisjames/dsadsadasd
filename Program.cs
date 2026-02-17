@@ -1,14 +1,16 @@
-﻿using ApungLourdesWebApi.Mappings;
+﻿using System.Text;
+using ApungLourdesWebApi.Mappings;
 using ApungLourdesWebApi.Models;
 using ApungLourdesWebApi.Repositories;
 using ApungLourdesWebApi.Services.Implementations;
 using ApungLourdesWebApi.Services.Interfaces;
+using ApungLourdesWebApi.Swagger;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,10 @@ builder.Services.AddScoped<IAmanuService, AmanuService>();
 builder.Services.AddScoped<IServiceScheduleService, ServiceScheduleService>();
 builder.Services.AddScoped<IDocumentRequestService, DocumentRequestService>();
 builder.Services.AddScoped<IDonationService, DonationService>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+
+// ✅ No need to add a "NotificationService" here because we’re using IRepository<Notification> directly
+// and controllers are discovered automatically by app.MapControllers().
 
 // =====================
 // AutoMapper
@@ -41,14 +47,19 @@ builder.Services.AddScoped<IDonationService, DonationService>();
 builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 
 // =====================
-// CORS (dev)
+// CORS  (Angular/Vite dev)
 // =====================
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAngular", policy =>
+    options.AddDefaultPolicy(policy =>
     {
         policy
-            .AllowAnyOrigin()
+            .WithOrigins(
+                "http://localhost:4200",
+                "http://127.0.0.1:4200",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173"
+            )
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -67,7 +78,21 @@ builder.Services.AddDataProtection()
 // =====================
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "ApungLourdesWebApi",
+        Version = "v1"
+    });
+
+    c.CustomSchemaIds(type => type.FullName);
+    c.ResolveConflictingActions(apiDescriptions => apiDescriptions.First());
+
+    // ✅ Stops swagger.json from 500 on multipart/IFormFile DTO uploads
+    c.OperationFilter<FileUploadOperationFilter>();
+});
 
 // =====================
 // JWT Auth
@@ -93,58 +118,52 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
-// =====================
-// Build
-// =====================
 var app = builder.Build();
 
-// =====================
-// Swagger (dev only)
-// =====================
 if (app.Environment.IsDevelopment())
 {
+    app.UseDeveloperExceptionPage();
+
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "ApungLourdesWebApi v1");
+    });
 }
 
-// ✅ Recommended (since you're using https://localhost:7006)
-app.UseHttpsRedirection();
+// ✅ Long-term stable dev behavior:
+// In Development, do NOT force redirect to https (prevents random 5276→7006 jumps)
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
-// ✅ CORS (ONLY ONCE)
-app.UseCors("AllowAngular");
+app.UseRouting();
 
-// =====================
-// Static Files
-// =====================
+// ✅ Apply CORS AFTER routing, BEFORE auth/controllers
+app.UseCors();
+
+// Static files
 var wwwrootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 Directory.CreateDirectory(wwwrootPath);
 
 var uploadsPath = Path.Combine(wwwrootPath, "uploads");
 Directory.CreateDirectory(uploadsPath);
 
-// Serve wwwroot
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(wwwrootPath),
     RequestPath = ""
 });
 
-// Serve /uploads
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsPath),
     RequestPath = "/uploads"
 });
 
-// =====================
-// Auth
-// =====================
 app.UseAuthentication();
 app.UseAuthorization();
 
-// =====================
-// Routes
-// =====================
 app.MapControllers();
-
 app.Run();

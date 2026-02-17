@@ -25,13 +25,13 @@
     }
 
     // ============================
-    // CREATE DTO (User submits)
+    // CREATE DTO (User submits / Admin cash adds)
     // ============================
     public class CreateDonationDto
     {
         public decimal Amount { get; set; }
 
-        // Offering / Kapaldanan / KAPASALAMATAN / Other
+        // Offering / Kapaldanan / KAPASALAMATAN / Other / Cash (if you use that)
         public string DonationType { get; set; } = null!;
 
         public string? CustomDonationType { get; set; }
@@ -40,6 +40,9 @@
         public string? Remarks { get; set; }
 
         public DateTime? DonationDate { get; set; }
+
+        // ✅ ADDED (optional; won't break if frontend doesn't send it)
+        public string? PaymentMethod { get; set; }
     }
 
     // ============================

@@ -3,9 +3,6 @@ using System.Collections.Generic;
 
 namespace ApungLourdesWebApi.Models;
 
-/// <summary>
-///
-/// </summary>
 public partial class User
 {
     public int UserId { get; set; }
@@ -26,14 +23,12 @@ public partial class User
 
     public int? ModifiedBy { get; set; }
 
-    // ✅ ADD THESE (they exist in your DB table)
     // tinyint(1) in MySQL maps to bool in C#
     public bool IsApproved { get; set; } = false;
 
     // varchar(20) NOT NULL default 'Pending'
     public string Status { get; set; } = "Pending";
 
-    // ✅ These also exist in your DB table (NOT NULL default '')
     public string CompleteAddress { get; set; } = "";
 
     public string PhoneNumber { get; set; } = "";
